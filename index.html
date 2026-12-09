@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Floors Galore Product Knowledge Quiz</title>
+<style>
+  :root {
+    --bg: #f3f5f7; --card: #ffffff; --ink: #17232e; --muted: #5b6b79;
+    --line: #d5dce3; --accent: #0b5d8a; --accent-ink: #ffffff;
+    --ok: #1d7a46; --err: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  }
+  header { background: var(--ink); color: #fff; padding: 28px 16px; }
+  header .wrap, main { max-width: 760px; margin: 0 auto; }
+  header h1 { margin: 0 0 4px; font-size: 1.5rem; }
+  header p { margin: 0; color: #c3ced8; }
+  main { padding: 20px 16px 60px; display: flex; flex-direction: column; gap: 14px; }
+  form { display: flex; flex-direction: column; gap: 14px; }
+  .q {
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    padding: 16px 18px; margin: 0;
+  }
+  .q label.title, .q legend { font-weight: 600; display: block; margin-bottom: 8px; padding: 0; }
+  .num { color: var(--accent); margin-right: 6px; font-variant-numeric: tabular-nums; }
+  .hint { color: var(--muted); font-weight: 400; font-size: .875rem; }
+  input[type=text], textarea {
+    width: 100%; padding: 10px 12px; font: inherit; color: inherit;
+    border: 1px solid var(--line); border-radius: 6px; background: #fff;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus-visible, textarea:focus-visible, button:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 1px;
+    border-color: var(--accent);
+  }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 14px; }
+  .checks label { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; }
+  .checks input { width: 18px; height: 18px; accent-color: var(--accent); }
+  .bar { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-weight: 600; padding: 12px 26px; border: 0; border-radius: 6px;
+    background: var(--accent); color: var(--accent-ink); cursor: pointer;
+  }
+  button[disabled] { opacity: .6; cursor: progress; }
+  #status { font-weight: 600; }
+  #status.err { color: var(--err); }
+  #done { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 32px 22px; text-align: center; }
+  #done h2 { color: var(--ok); margin: 0 0 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Floors Galore Product Knowledge Quiz</h1>
+    <p>Answer in your own words. Your answers are emailed to management when you submit.</p>
+  </div>
+</header>
+
+<main>
+  <form id="quiz" novalidate>
+    <div class="q">
+      <label class="title" for="name">Your name <span class="hint">(required)</span></label>
+      <input type="text" id="name" name="name" autocomplete="name" required>
+    </div>
+    <div id="questions"></div>
+    <input type="text" name="_honey" id="_honey" tabindex="-1" autocomplete="off" hidden>
+    <div class="bar">
+      <button type="submit" id="send">Submit quiz</button>
+      <span id="status" role="status"></span>
+    </div>
+  </form>
+
+  <section id="done" hidden>
+    <h2>Submitted</h2>
+    <p>Thanks, <span id="doneName"></span>. Your answers were sent. You can close this page.</p>
+  </section>
+</main>
+
+<script>
+// ---- Settings -------------------------------------------------------------
+const SEND_TO = "jacob@floorsgalore.com";
+const CC = ["antoniopalang@floorsgalore.com", "shawnlucas@floorsgalore.com"];
+const ENDPOINT = "https://formsubmit.co/ajax/" + SEND_TO;
+
+// type "text" = free response, "multi" = multiple selection
+const QUESTIONS = [
+  { q: "Who are the leaders in the flooring manufacturing industry (our suppliers)?" },
+  { q: "What does each number in 7x48 5.5mm 20mil mean?" },
+  { q: "What supplier in retail for hard surface and soft surface is our leading supplier?" },
+  { q: "Explain what turnkey pricing is." },
+  { q: "What product do you expect to be most popular for your customer segment?" },
+  { q: "What samples would be best to bring to your customer segment?" },
+  { q: "What aspects of a flooring job do we cover?", type: "multi",
+    options: ["Removal", "Furniture moving", "New material", "Install", "Quarter round", "Base board"] },
+  { q: "What does \"wear layer\" mean, and what mil would you recommend for a rental vs. an owner-occupied home vs. light commercial?" },
+  { q: "What is the difference between glue-down, click/floating, and loose-lay LVP, and when would you use each?" },
+  { q: "What is the difference between glue-down and broadloom carpet, and when would you use each?" },
+  { q: "What's the difference between waterproof and water-resistant, and what products do those usually apply to?" },
+  { q: "A room is 12' x 15'. How many square feet is it, and how many square yards?" },
+  { q: "What waste factor do we use for your customer segment?" },
+  { q: "A customer says a competitor is $0.50/sq ft cheaper. What questions do you ask before responding?" },
+  { q: "What information do you need before making a first site visit?" },
+  { q: "What is our warranty on labor?" }
+];
+// ---------------------------------------------------------------------------
+
+const DRAFT_KEY = "fg-quiz-draft-v1";
+const form = document.getElementById("quiz");
+const box = document.getElementById("questions");
+const statusEl = document.getElementById("status");
+const sendBtn = document.getElementById("send");
+box.style.cssText = "display:flex;flex-direction:column;gap:14px";
+
+QUESTIONS.forEach((item, i) => {
+  const n = i + 1, id = "q" + n;
+  if (item.type === "multi") {
+    const fs = document.createElement("fieldset");
+    fs.className = "q";
+    fs.innerHTML = `<legend><span class="num">${n}.</span>${esc(item.q)} <span class="hint">(select all that apply)</span></legend>
+      <div class="checks">${item.options.map((o, j) =>
+        `<label><input type="checkbox" id="${id}_${j}" name="${id}" value="${esc(o)}">${esc(o)}</label>`).join("")}</div>`;
+    box.appendChild(fs);
+  } else {
+    const d = document.createElement("div");
+    d.className = "q";
+    d.innerHTML = `<label class="title" for="${id}"><span class="num">${n}.</span>${esc(item.q)}</label>
+      <textarea id="${id}" name="${id}"></textarea>`;
+    box.appendChild(d);
+  }
+});
+
+function esc(s) { return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+function answers() {
+  const fd = new FormData(form);
+  return QUESTIONS.map((item, i) => {
+    const id = "q" + (i + 1);
+    return item.type === "multi" ? fd.getAll(id) : (fd.get(id) || "").trim();
+  });
+}
+
+// Keep a draft in this browser so a refresh doesn't lose work
+function saveDraft() {
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ name: form.name.value, a: answers() })); } catch (e) {}
+}
+function loadDraft() {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null");
+    if (!d) return;
+    form.name.value = d.name || "";
+    QUESTIONS.forEach((item, i) => {
+      const id = "q" + (i + 1), v = d.a && d.a[i];
+      if (v == null) return;
+      if (item.type === "multi") form.querySelectorAll(`[name=${id}]`).forEach(c => c.checked = v.includes(c.value));
+      else document.getElementById(id).value = v;
+    });
+  } catch (e) {}
+}
+loadDraft();
+form.addEventListener("input", saveDraft);
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  statusEl.className = "";
+  const name = form.name.value.trim();
+  if (!name) {
+    statusEl.className = "err";
+    statusEl.textContent = "Enter your name before submitting.";
+    form.name.focus();
+    return;
+  }
+  const a = answers();
+  const blank = a.filter(v => v.length === 0).length;
+
+  const payload = {
+    _subject: "Product Knowledge Quiz - " + name,
+    _cc: CC.join(","),
+    _template: "table",
+    _captcha: "false",
+    _honey: document.getElementById("_honey").value,
+    Name: name,
+    Submitted: new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }),
+    "Unanswered questions": String(blank)
+  };
+  QUESTIONS.forEach((item, i) => {
+    const v = a[i];
+    payload[(i + 1) + ". " + item.q] = Array.isArray(v) ? (v.join(", ") || "(none selected)") : (v || "(no answer)");
+  });
+
+  sendBtn.disabled = true;
+  statusEl.textContent = "Sending...";
+  try {
+    const r = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || String(j.success) !== "true") throw new Error(j.message || ("HTTP " + r.status));
+    try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+    document.getElementById("doneName").textContent = name;
+    form.hidden = true;
+    document.getElementById("done").hidden = false;
+    window.scrollTo(0, 0);
+  } catch (err) {
+    statusEl.className = "err";
+    statusEl.textContent = "Could not send (" + err.message + "). Your answers are still here. Try again, or tell Jacob.";
+    sendBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
